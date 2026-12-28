@@ -552,7 +552,7 @@ export default function App() {
 
                 <Separator style={{ margin: '16px 0' }} />
 
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: 8 }}>
                   <Button
                     type="button"
                     variant="secondary"
@@ -562,7 +562,7 @@ export default function App() {
                       setCustomerName('Google User');
                     }}
                   >
-                    Continue with Google (Gmail)
+                    Google (Gmail)
                   </Button>
                   <Button
                     type="button"
@@ -573,7 +573,18 @@ export default function App() {
                       setCustomerName('Apple User');
                     }}
                   >
-                    Continue with Apple
+                    Apple
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    onClick={() => {
+                      setLoginError('');
+                      setUser({ id: 'oauth-github', name: 'GitHub User', role: 'customer', provider: 'github' });
+                      setCustomerName('GitHub User');
+                    }}
+                  >
+                    GitHub
                   </Button>
                 </div>
 
