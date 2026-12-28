@@ -49,6 +49,9 @@ export default function App() {
   const [themeMode, setThemeMode] = useState('light');
   const [loginEmail, setLoginEmail] = useState('');
   const [loginError, setLoginError] = useState('');
+  const [waPhone, setWaPhone] = useState('');
+  const [waDemoCode, setWaDemoCode] = useState('');
+  const [waInputCode, setWaInputCode] = useState('');
 
   const [netMode, setNetMode] = useState(navigator.onLine ? 'online' : 'mesh');
   const [vendors, setVendors] = useState(loadVendors);
@@ -136,6 +139,50 @@ export default function App() {
     setLoginError('');
     setUser({ id: 'guest', name: 'Guest Traveler', role: 'customer', isGuest: true });
     setPaymentMethod('cash');
+  };
+
+  const handleWhatsAppStart = (e) => {
+    e.preventDefault();
+    const cleanPhone = waPhone.replace(/\D/g, '');
+    if (cleanPhone.length < 8) {
+      setLoginError('Enter a valid WhatsApp number with country code (e.g. +91 98450 11122).');
+      return;
+    }
+    setLoginError('');
+    const code = String(Math.floor(100000 + Math.random() * 900000));
+    setWaDemoCode(code);
+    const msg = `LocalMove Sign-In verification code: ${code}`;
+    window.open(buildWhatsAppUrl(cleanPhone, msg), '_blank', 'noopener,noreferrer');
+  };
+
+  const handleWhatsAppVerify = (e) => {
+    e.preventDefault();
+    if (waInputCode.trim() !== waDemoCode) {
+      setLoginError('Verification code does not match. Check the code or click Continue as Guest.');
+      return;
+    }
+    const cleanPhone = waPhone.replace(/\D/g, '');
+    const matchedVendor = vendors.find((v) => v.whatsapp === cleanPhone);
+    setLoginError('');
+    setWaDemoCode('');
+    setWaInputCode('');
+    if (matchedVendor) {
+      setUser({
+        id: 'wa-' + cleanPhone,
+        name: matchedVendor.name,
+        role: 'vendor',
+        vendorId: matchedVendor.id,
+        whatsapp: cleanPhone
+      });
+    } else {
+      setUser({
+        id: 'wa-' + cleanPhone,
+        name: `WhatsApp (+${cleanPhone})`,
+        role: 'customer',
+        whatsapp: cleanPhone
+      });
+      setCustomerName(`+${cleanPhone}`);
+    }
   };
 
   const queuedCount = useMemo(
@@ -450,6 +497,85 @@ export default function App() {
                     Sign In
                   </Button>
                 </form>
+
+                <Separator style={{ margin: '16px 0' }} />
+
+                {!waDemoCode ? (
+                  <form onSubmit={handleWhatsAppStart}>
+                    <div className="lm-field">
+                      <Label htmlFor="waPhone">Sign in with WhatsApp (Phone + Country Code)</Label>
+                      <Input
+                        id="waPhone"
+                        type="tel"
+                        placeholder="e.g. +91 98450 11122"
+                        value={waPhone}
+                        onChange={(e) => setWaPhone(e.target.value)}
+                      />
+                    </div>
+                    <Button type="submit" variant="primary" style={{ width: '100%' }}>
+                      Sign in with WhatsApp
+                    </Button>
+                  </form>
+                ) : (
+                  <form onSubmit={handleWhatsAppVerify}>
+                    <Callout
+                      variant="info"
+                      title={`Demo WhatsApp Code: ${waDemoCode}`}
+                      description="In production, a WhatsApp Business API webhook sends this OTP. Enter the code below to finish signing in."
+                    />
+                    <div className="lm-field" style={{ marginTop: 10 }}>
+                      <Label htmlFor="waCodeInput">Enter 6-Digit WhatsApp Code</Label>
+                      <Input
+                        id="waCodeInput"
+                        value={waInputCode}
+                        onChange={(e) => setWaInputCode(e.target.value)}
+                        placeholder={waDemoCode}
+                      />
+                    </div>
+                    <div style={{ display: 'flex', gap: 8 }}>
+                      <Button type="submit" variant="primary" style={{ flex: 1 }}>
+                        Verify &amp; Sign In
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        onClick={() => {
+                          setWaDemoCode('');
+                          setWaInputCode('');
+                        }}
+                      >
+                        Cancel
+                      </Button>
+                    </div>
+                  </form>
+                )}
+
+                <Separator style={{ margin: '16px 0' }} />
+
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    onClick={() => {
+                      setLoginError('');
+                      setUser({ id: 'oauth-google', name: 'Google User (Gmail)', role: 'customer', provider: 'google' });
+                      setCustomerName('Google User');
+                    }}
+                  >
+                    Continue with Google (Gmail)
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    onClick={() => {
+                      setLoginError('');
+                      setUser({ id: 'oauth-apple', name: 'Apple User', role: 'customer', provider: 'apple' });
+                      setCustomerName('Apple User');
+                    }}
+                  >
+                    Continue with Apple
+                  </Button>
+                </div>
 
                 <Separator style={{ margin: '16px 0' }} />
 
