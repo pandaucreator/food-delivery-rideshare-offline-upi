@@ -265,3 +265,46 @@ body {
   word-break: break-all;
   margin: 10px 0;
 }
+
+.lm-auth-wrap {
+  max-width: 560px;
+  margin: 32px auto;
+}
+
+.lm-demo-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+@media (max-width: 520px) {
+  .lm-demo-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.lm-pay-list {
+  display: grid;
+  gap: 8px;
+  margin: 10px 0 14px;
+}
+
+.lm-pay-opt {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--openui-border-default);
+  background: var(--openui-sunk);
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+
+.lm-pay-opt.selected {
+  border-color: var(--openui-border-accent, #0f4c5c);
+  background: var(--openui-foreground);
+  font-weight: 700;
+}
+
