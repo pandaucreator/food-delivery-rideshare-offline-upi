@@ -16,7 +16,6 @@ import {
   TabsTrigger,
   Tag,
   TagBlock,
-  ThemeModeToggle,
   ThemeProvider
 } from '@openuidev/react-ui';
 import { DEMO_USERS, INITIAL_VENDORS, PAYMENT_METHODS, VEHICLES } from './data/vendors.js';
@@ -47,6 +46,7 @@ function buildWhatsAppUrl(phone, text) {
 
 export default function App() {
   const [user, setUser] = useState(null); // null = Sign-in screen
+  const [themeMode, setThemeMode] = useState('light');
   const [loginEmail, setLoginEmail] = useState('');
   const [loginError, setLoginError] = useState('');
 
@@ -359,7 +359,7 @@ export default function App() {
   const activeVendor = vendors.find((v) => v.id === (user?.vendorId || 'v1')) || vendors[0];
 
   return (
-    <ThemeProvider>
+    <ThemeProvider mode={themeMode}>
       <div className="lm-shell">
         <header className="lm-topbar">
           <div className="lm-topbar-inner">
@@ -409,7 +409,13 @@ export default function App() {
                 </>
               )}
 
-              <ThemeModeToggle />
+              <Button
+                variant="tertiary"
+                size="small"
+                onClick={() => setThemeMode((m) => (m === 'light' ? 'dark' : 'light'))}
+              >
+                {themeMode === 'light' ? 'Dark' : 'Light'}
+              </Button>
             </div>
           </div>
         </header>
