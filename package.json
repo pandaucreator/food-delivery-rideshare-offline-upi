@@ -1,0 +1,34 @@
+{
+  "name": "food-delivery-rideshare-offline-upi",
+  "version": "1.0.0",
+  "description": "A working, offline-first **Food Delivery + Rideshare + UPI Direct-Pay** PWA prototype built as a companion to the [Food Delivery & Rideshare Build Hub](https://github.com/pandaucreator/Food-Delivery-with-Rideshare-using-offline-and-online-transportation-).",
+  "main": "sw.js",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/pandaucreator/food-delivery-rideshare-offline-upi.git"
+  },
+  "keywords": [],
+  "type": "module",
+  "bugs": {
+    "url": "https://github.com/pandaucreator/food-delivery-rideshare-offline-upi/issues"
+  },
+  "homepage": "https://github.com/pandaucreator/food-delivery-rideshare-offline-upi#readme",
+  "dependencies": {
+    "@openuidev/react-headless": "^0.20.8",
+    "@openuidev/react-lang": "^1.4.2",
+    "@openuidev/react-ui": "^0.20.8",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "zod": "^4.6.7",
+    "zustand": "^4.5.7"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-react": "^6.4.0",
+    "vite": "^8.4.6"
+  }
+}
