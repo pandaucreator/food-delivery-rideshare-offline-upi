@@ -1,0 +1,274 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="color-scheme" content="light dark" />
+  <meta name="theme-color" content="#0f4c5c" />
+  <meta name="description" content="LocalMove: Offline-first Food Delivery & Rideshare PWA prototype with Bitchat Bluetooth mesh fallback and 0%-fee UPI direct-pay checkout." />
+  <title>LocalMove — Food Delivery &amp; Rideshare (Offline + UPI)</title>
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="icon" href="./assets/icon.jpg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Sora:wght@600;700;800&family=Manrope:wght@500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+
+<header class="topbar">
+  <div class="topbar-inner">
+    <a class="brand" href="#top" id="brandLink">
+      <img src="./assets/icon.jpg" alt="LocalMove app icon" />
+      <span class="brand-text">
+        <strong>LocalMove</strong>
+        <span>Food Delivery · Rideshare · Offline + UPI</span>
+      </span>
+    </a>
+
+    <div class="controls-bar">
+      <div class="segmented" role="group" aria-label="Network Mode">
+        <button type="button" id="netOnlineBtn" class="active" data-net="online">Online</button>
+        <button type="button" id="netWeakBtn" data-net="weak">Weak Signal</button>
+        <button type="button" id="netMeshBtn" data-net="mesh">Offline Mesh</button>
+      </div>
+
+      <div class="segmented" role="group" aria-label="Active Role">
+        <button type="button" id="roleCustomerBtn" class="active" data-role="customer">Customer</button>
+        <button type="button" id="roleDriverBtn" data-role="driver">Driver / Rider</button>
+        <button type="button" id="roleVendorBtn" data-role="vendor">Vendor</button>
+      </div>
+
+      <button type="button" class="sync-pill" id="syncNowBtn" title="Click to flush queued offline requests">
+        <span class="sync-dot" id="syncDot"></span>
+        <span id="syncLabel">Synced (0 queued)</span>
+      </button>
+    </div>
+  </div>
+</header>
+
+<div class="net-banner" id="netBanner">
+  <div class="net-banner-inner">
+    <span id="netBannerText">
+      <strong>Online mode:</strong> Orders, rides, and UPI direct-pay links sync immediately. Open a second tab as Driver or Vendor to test live dispatch.
+    </span>
+    <span class="mono" id="storageBadge">IndexedDB + BroadcastChannel Ready</span>
+  </div>
+</div>
+
+<main class="container" id="top">
+  <h1 class="hidden">LocalMove Food Delivery and Rideshare Prototype</h1>
+
+  <!-- CUSTOMER VIEW -->
+  <section id="customerView">
+    <div class="subtabs" role="tablist" aria-label="Customer Sections">
+      <button type="button" class="subtab active" id="tabFood" data-tab="food">Food Delivery</button>
+      <button type="button" class="subtab" id="tabRide" data-tab="ride">Rideshare</button>
+      <button type="button" class="subtab" id="tabActivity" data-tab="activity">Activity &amp; Sync Queue</button>
+    </div>
+
+    <!-- FOOD TAB -->
+    <div id="panelFood" class="food-layout">
+      <div>
+        <div class="filter-row">
+          <input type="search" id="foodSearch" class="search-input" placeholder="Search dishes or kitchens (e.g. Dosa, Biryani, Chai)..." aria-label="Search food" />
+          <button type="button" class="chip active" data-cat="all">All</button>
+          <button type="button" class="chip" data-cat="South Indian">South Indian</button>
+          <button type="button" class="chip" data-cat="North Indian">North Indian</button>
+          <button type="button" class="chip" data-cat="Street Food">Street Food</button>
+        </div>
+        <div class="vendor-list" id="vendorList"></div>
+      </div>
+
+      <aside class="panel" aria-label="Order Cart">
+        <div class="panel-head">
+          <h3>Your Food Cart</h3>
+          <span class="badge" id="cartCountBadge">0 items</span>
+        </div>
+
+        <div id="cartItems" class="cart-items">
+          <div class="empty-state">Add dishes from a kitchen to start an order.</div>
+        </div>
+
+        <div id="cartForm" class="hidden">
+          <div class="field">
+            <label for="deliveryAddress">Delivery Drop-off</label>
+            <input type="text" id="deliveryAddress" value="Indiranagar 100ft Rd, Bengaluru" />
+          </div>
+          <div class="field">
+            <label for="customerName">Your Name</label>
+            <input type="text" id="customerName" value="Aarav" />
+          </div>
+          <div class="total-row">
+            <span>Total</span>
+            <span id="cartTotal">₹0</span>
+          </div>
+          <div id="cartUpiHint" class="badge green" style="margin-bottom: 12px;">
+            ₹2,000 UPI Lite / 0% fee eligible
+          </div>
+          <button type="button" class="btn btn-primary btn-block" id="placeFoodOrderBtn">
+            Place Order &amp; Pay via UPI
+          </button>
+        </div>
+      </aside>
+    </div>
+
+    <!-- RIDESHARE TAB -->
+    <div id="panelRide" class="ride-layout hidden">
+      <div class="panel">
+        <div class="panel-head">
+          <h3>Book a Ride</h3>
+          <span class="badge orange" id="rideNetworkBadge">Live Dispatch</span>
+        </div>
+
+        <div class="field">
+          <label for="pickupInput">Pickup Location</label>
+          <input type="text" id="pickupInput" value="Koramangala 4th Block" />
+        </div>
+        <div class="field">
+          <label for="dropoffInput">Drop-off Location</label>
+          <input type="text" id="dropoffInput" value="MG Road Metro Station" />
+        </div>
+        <div class="field">
+          <label for="distanceSlider">Estimated Distance: <strong id="distanceVal">6.4 km</strong></label>
+          <input type="range" id="distanceSlider" min="1.2" max="25" step="0.2" value="6.4" />
+        </div>
+
+        <div class="vehicle-grid" id="vehicleGrid">
+          <button type="button" class="vehicle-card selected" data-vehicle="Auto" data-base="30" data-perkm="14">
+            <strong>Auto Rickshaw</strong>
+            <span>3 min away · Direct UPI</span>
+            <span class="fare" id="fareAuto">₹120</span>
+          </button>
+          <button type="button" class="vehicle-card" data-vehicle="Moto" data-base="20" data-perkm="9">
+            <strong>Bike / Moto</strong>
+            <span>2 min away · Fastest</span>
+            <span class="fare" id="fareMoto">₹78</span>
+          </button>
+          <button type="button" class="vehicle-card" data-vehicle="Cab" data-base="50" data-perkm="18">
+            <strong>Mini Cab</strong>
+            <span>5 min away · AC</span>
+            <span class="fare" id="fareCab">₹165</span>
+          </button>
+        </div>
+
+        <button type="button" class="btn btn-primary btn-block" id="requestRideBtn">
+          Request Ride
+        </button>
+      </div>
+
+      <div class="mesh-box">
+        <div class="panel-head">
+          <h3>Bitchat Offline Mesh Fallback</h3>
+          <span class="badge amber" id="meshStatusBadge">Standby (Online)</span>
+        </div>
+        <p style="font-size: 0.88rem; color: #cfe6e1; margin: 0;">
+          When cellular data drops, ride requests are signed locally and hopped phone-to-phone over Bluetooth Low Energy until a peer with signal or a nearby driver receives them.
+        </p>
+
+        <div class="mesh-hops" id="meshHops">
+          <div class="hop-node" data-hop="0">
+            <div class="hop-dot">📱</div>
+            <span>You</span>
+          </div>
+          <div class="hop-wire" data-wire="0"></div>
+          <div class="hop-node" data-hop="1">
+            <div class="hop-dot">📡</div>
+            <span>Peer 1</span>
+          </div>
+          <div class="hop-wire" data-wire="1"></div>
+          <div class="hop-node" data-hop="2">
+            <div class="hop-dot">📡</div>
+            <span>Peer 2</span>
+          </div>
+          <div class="hop-wire" data-wire="2"></div>
+          <div class="hop-node" data-hop="3">
+            <div class="hop-dot">🛺</div>
+            <span>Driver</span>
+          </div>
+        </div>
+
+        <div class="upi-uri-box" style="background: rgba(0,0,0,0.28); color: #d6f0e8;" id="meshLog">
+          Mesh idle. Switch to "Offline Mesh" in the top bar and request a ride to watch the 4-hop relay.
+        </div>
+      </div>
+    </div>
+
+    <!-- ACTIVITY TAB -->
+    <div id="panelActivity" class="hidden">
+      <div class="panel">
+        <div class="panel-head">
+          <h3>Your Orders, Rides &amp; Offline Sync Queue</h3>
+          <button type="button" class="btn btn-outline btn-sm" id="clearHistoryBtn">Clear Demo Data</button>
+        </div>
+        <div class="activity-list" id="customerActivityList"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- DRIVER / RIDER VIEW -->
+  <section id="driverView" class="hidden">
+    <div class="panel">
+      <div class="panel-head">
+        <div>
+          <h2>Driver &amp; Delivery Rider Dispatch</h2>
+          <p style="margin: 4px 0 0; font-size: 0.88rem; color: var(--muted);">
+            Accept incoming rides or food deliveries (including mesh-relayed requests) and collect fare directly via your UPI QR.
+          </p>
+        </div>
+        <button type="button" class="btn btn-teal btn-sm" id="driverUpiBtn">Show My Driver UPI QR</button>
+      </div>
+      <div class="activity-list" id="driverQueueList"></div>
+    </div>
+  </section>
+
+  <!-- VENDOR VIEW -->
+  <section id="vendorView" class="hidden">
+    <div class="panel">
+      <div class="panel-head">
+        <div>
+          <h2>Kitchen / Vendor Dashboard</h2>
+          <p style="margin: 4px 0 0; font-size: 0.88rem; color: var(--muted);">
+            Incoming food orders paid directly to your UPI ID (0% platform gateway fee).
+          </p>
+        </div>
+      </div>
+      <div class="activity-list" id="vendorOrdersList"></div>
+    </div>
+  </section>
+</main>
+
+<!-- UPI DIRECT-PAY MODAL -->
+<div class="modal-backdrop" id="upiModal" role="dialog" aria-modal="true" aria-labelledby="upiModalTitle">
+  <div class="modal">
+    <div class="panel-head">
+      <h3 id="upiModalTitle">UPI Direct-Pay Checkout</h3>
+      <button type="button" class="btn btn-outline btn-sm" id="closeUpiModalBtn">Close</button>
+    </div>
+
+    <div id="upiLimitBadge" class="badge green" style="margin-bottom: 10px;"></div>
+    <p id="upiPayeeInfo" style="margin: 0 0 6px; font-size: 0.92rem;"></p>
+
+    <div class="qr-center">
+      <div class="qr-wrap">
+        <canvas id="upiQrCanvas" width="220" height="220" aria-label="UPI Payment QR Code"></canvas>
+      </div>
+    </div>
+
+    <div class="upi-uri-box" id="upiUriText"></div>
+
+    <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+      <a class="btn btn-primary" id="upiDeepLink" href="#" style="flex: 1;">Open UPI App</a>
+      <button type="button" class="btn btn-outline" id="copyUpiBtn">Copy UPI ID</button>
+    </div>
+    <button type="button" class="btn btn-teal btn-block" id="markPaidBtn" style="margin-top: 10px;">
+      Confirm Payment Sent
+    </button>
+  </div>
+</div>
+
+<script src="./js/qr.js"></script>
+<script src="./js/store.js"></script>
+<script src="./js/app.js"></script>
+</body>
+</html>

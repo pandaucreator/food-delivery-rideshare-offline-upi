@@ -1,0 +1,17 @@
+{
+  "name": "LocalMove — Food Delivery & Rideshare (Offline + UPI)",
+  "short_name": "LocalMove",
+  "description": "Offline-first Food Delivery & Rideshare PWA with Bitchat-style mesh fallback and 0%-fee UPI direct-pay checkout.",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#0b3542",
+  "theme_color": "#0f4c5c",
+  "icons": [
+    {
+      "src": "./assets/icon.jpg",
+      "sizes": "512x512",
+      "type": "image/jpeg",
+      "purpose": "any maskable"
+    }
+  ]
+}
