@@ -97,6 +97,8 @@ export default function App() {
   const [importTicketText, setImportTicketText] = useState('');
   const [cloudCfg, setCloudCfg] = useState(getCloudConfig);
   const [cloudStatus, setCloudStatus] = useState('');
+  const [quickPinInput, setQuickPinInput] = useState('');
+  const [quickPinMsg, setQuickPinMsg] = useState('');
   const [copiedUpi, setCopiedUpi] = useState(false);
   const qrCanvasRef = useRef(null);
   const ticketCanvasRef = useRef(null);
@@ -297,6 +299,7 @@ export default function App() {
       paymentMethod,
       paymentState: paymentMethod === 'cash' ? 'cash_selected' : 'upi_pending',
       paymentAttemptId: attemptId,
+      pickupToken: String(Math.floor(1000 + Math.random() * 9000)),
       doubleChargeFlag: false,
       paid: false,
       status: 'pending',
@@ -1082,6 +1085,7 @@ export default function App() {
                                         }
                                         text={`Pay: ${r.paymentState || 'unpaid'}`}
                                       />
+                                      {r.pickupToken && <Tag variant="info" text={`Pickup PIN: ${r.pickupToken}`} />}
                                     </TagBlock>
                                   </div>
                                   {r.doubleChargeFlag && (
@@ -1240,6 +1244,54 @@ export default function App() {
                       title={`${activeVendor.name} — Orders`}
                       subtitle={`Direct UPI: ${activeVendor.upiId} · WhatsApp: +${activeVendor.whatsapp}`}
                     />
+                    <form
+                      onSubmit={async (e) => {
+                        e.preventDefault();
+                        const q = quickPinInput.trim().replace(/^LM1:/, '');
+                        let match = records.find(
+                          (r) => r.kind === 'food' && r.vendorId === activeVendor.id && r.pickupToken === q
+                        );
+                        if (!match && q.startsWith('{')) {
+                          try {
+                            const parsed = JSON.parse(q);
+                            match = records.find((r) => r.id === parsed.id);
+                          } catch {}
+                        }
+                        if (!match) {
+                          setQuickPinMsg(`No matching order found for PIN/ticket "${q}".`);
+                          return;
+                        }
+                        await updateRecordStatus(match.id, 'delivered');
+                        setQuickPinInput('');
+                        setQuickPinMsg(
+                          match.doubleChargeFlag
+                            ? `Verified #${match.id} (${match.customerName}) — WARNING: Delayed UPI detected after Cash, issue ₹${match.amount} refund!`
+                            : `Verified #${match.id} (${match.customerName}) · ₹${match.amount} (${match.paymentState}) — Marked Handed Off!`
+                        );
+                      }}
+                      style={{ display: 'flex', gap: 8, marginBottom: 12, flexWrap: 'wrap' }}
+                    >
+                      <div style={{ flex: 1, minWidth: 180 }}>
+                        <Input
+                          value={quickPinInput}
+                          onChange={(e) => setQuickPinInput(e.target.value)}
+                          placeholder="Enter 4-digit Pickup PIN or scan QR ticket"
+                          aria-label="Quick verify pickup PIN"
+                        />
+                      </div>
+                      <Button type="submit" variant="primary" size="small">
+                        1-Tap Verify &amp; Hand Off
+                      </Button>
+                    </form>
+                    {quickPinMsg && (
+                      <div style={{ marginBottom: 12 }}>
+                        <Callout
+                          variant={quickPinMsg.includes('WARNING') ? 'danger' : 'success'}
+                          title="Verification Result"
+                          description={quickPinMsg}
+                        />
+                      </div>
+                    )}
                     {!records.some((r) => r.kind === 'food' && r.vendorId === activeVendor.id) ? (
                       <p style={{ color: 'var(--openui-text-neutral-secondary)' }}>No incoming food orders for {activeVendor.name} yet.</p>
                     ) : (
@@ -1252,10 +1304,14 @@ export default function App() {
                                 <div>
                                   <strong>{r.title} · #{r.id}</strong>
                                   <div style={{ fontSize: '0.85rem', color: 'var(--openui-text-neutral-secondary)', marginTop: 4 }}>
-                                    {r.details} · ₹{r.amount} ({r.paymentMethod === 'cash' ? 'Cash on Delivery' : r.paid ? 'Paid Direct UPI' : 'UPI Pending'})
+                                    {r.details} · ₹{r.amount} · {r.customerName} ({r.paymentState || (r.paid ? 'paid_upi' : 'unpaid')})
                                   </div>
                                   <div style={{ marginTop: 8 }}>
-                                    <Tag variant="info" text={r.status} />
+                                    <TagBlock>
+                                      <Tag variant="info" text={r.status} />
+                                      {r.pickupToken && <Tag variant="success" text={`Pickup PIN: ${r.pickupToken}`} />}
+                                      {r.doubleChargeFlag && <Tag variant="danger" text="Delayed UPI — Refund Due" />}
+                                    </TagBlock>
                                   </div>
                                 </div>
                                 <div>
