@@ -27,6 +27,12 @@ import {
   onRemoteSync,
   saveRecord
 } from './utils/store.js';
+import {
+  getCloudConfig,
+  pullRecordsFromCloud,
+  pushRecordToCloud,
+  saveCloudConfig
+} from './utils/cloudSync.js';
 
 const VENDORS_KEY = 'localmove_vendors_v1';
 
@@ -86,8 +92,13 @@ export default function App() {
 
   const [records, setRecords] = useState([]);
   const [upiModalRecord, setUpiModalRecord] = useState(null);
+  const [ticketModalRecord, setTicketModalRecord] = useState(null);
+  const [importTicketText, setImportTicketText] = useState('');
+  const [cloudCfg, setCloudCfg] = useState(getCloudConfig);
+  const [cloudStatus, setCloudStatus] = useState('');
   const [copiedUpi, setCopiedUpi] = useState(false);
   const qrCanvasRef = useRef(null);
+  const ticketCanvasRef = useRef(null);
 
   const persistVendors = (next) => {
     setVendors(next);
@@ -97,7 +108,20 @@ export default function App() {
   };
 
   const refreshRecords = async () => {
-    const list = await getAllRecords();
+    let list = await getAllRecords();
+    const cfg = getCloudConfig();
+    if (cfg.enabled && cfg.projectId && navigator.onLine) {
+      const remote = await pullRecordsFromCloud();
+      if (remote.length) {
+        const byId = new Map(list.map((r) => [r.id, r]));
+        for (const r of remote) {
+          if (!byId.has(r.id)) {
+            await saveRecord(r);
+          }
+        }
+        list = await getAllRecords();
+      }
+    }
     setRecords(list);
   };
 
@@ -119,6 +143,10 @@ export default function App() {
     setNetMode(mode);
     if (mode === 'online') {
       await flushPendingQueue();
+      const all = await getAllRecords();
+      for (const r of all) {
+        await pushRecordToCloud(r);
+      }
       await refreshRecords();
     }
   };
@@ -259,6 +287,7 @@ export default function App() {
       createdAt: Date.now()
     };
     await saveRecord(record);
+    if (netMode === 'online') await pushRecordToCloud(record);
     setCart([]);
     await refreshRecords();
 
@@ -297,6 +326,7 @@ export default function App() {
       createdAt: Date.now()
     };
     await saveRecord(record);
+    if (netMode === 'online') await pushRecordToCloud(record);
     await refreshRecords();
 
     if (viaWhatsApp) {
@@ -329,8 +359,22 @@ export default function App() {
   const updateRecordStatus = async (id, nextStatus) => {
     const rec = records.find((r) => r.id === id);
     if (!rec) return;
-    await saveRecord({ ...rec, status: nextStatus });
+    const updated = { ...rec, status: nextStatus };
+    await saveRecord(updated);
+    if (netMode === 'online') await pushRecordToCloud(updated);
     await refreshRecords();
+  };
+
+  const importOfflineTicket = async (e) => {
+    e.preventDefault();
+    try {
+      const raw = importTicketText.trim().replace(/^LM1:/, '');
+      const parsed = JSON.parse(raw);
+      if (!parsed.id || !parsed.title) return;
+      await saveRecord({ ...parsed, syncState: 'mesh_relayed' });
+      setImportTicketText('');
+      await refreshRecords();
+    } catch {}
   };
 
   const markPaid = async () => {
@@ -402,6 +446,28 @@ export default function App() {
       renderUpiQr(qrCanvasRef.current, upiUri);
     }
   }, [upiModalRecord, upiUri]);
+
+  const ticketPayload = ticketModalRecord
+    ? 'LM1:' + JSON.stringify({
+        id: ticketModalRecord.id,
+        kind: ticketModalRecord.kind,
+        title: ticketModalRecord.title,
+        details: ticketModalRecord.details,
+        address: ticketModalRecord.address,
+        amount: ticketModalRecord.amount,
+        payeeName: ticketModalRecord.payeeName,
+        upiId: ticketModalRecord.upiId,
+        paymentMethod: ticketModalRecord.paymentMethod,
+        status: ticketModalRecord.status,
+        createdAt: ticketModalRecord.createdAt
+      })
+    : '';
+
+  useEffect(() => {
+    if (ticketModalRecord && ticketCanvasRef.current) {
+      renderUpiQr(ticketCanvasRef.current, ticketPayload);
+    }
+  }, [ticketModalRecord, ticketPayload]);
 
   const activeVendor = vendors.find((v) => v.id === (user?.vendorId || 'v1')) || vendors[0];
 
@@ -932,11 +998,16 @@ export default function App() {
                                     </TagBlock>
                                   </div>
                                 </div>
-                                {!r.paid && r.paymentMethod !== 'cash' && (
-                                  <Button variant="primary" size="small" onClick={() => setUpiModalRecord(r)}>
-                                    Pay ₹{r.amount} UPI
+                                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                                  <Button variant="secondary" size="small" onClick={() => setTicketModalRecord(r)}>
+                                    Offline Ticket QR
                                   </Button>
-                                )}
+                                  {!r.paid && r.paymentMethod !== 'cash' && (
+                                    <Button variant="primary" size="small" onClick={() => setUpiModalRecord(r)}>
+                                      Pay ₹{r.amount} UPI
+                                    </Button>
+                                  )}
+                                </div>
                               </div>
                             </Card>
                           ))}
@@ -978,6 +1049,19 @@ export default function App() {
                       </div>
                     }
                   />
+                  <form onSubmit={importOfflineTicket} style={{ display: 'flex', gap: 8, marginBottom: 14, flexWrap: 'wrap' }}>
+                    <div style={{ flex: 1, minWidth: 220 }}>
+                      <Input
+                        value={importTicketText}
+                        onChange={(e) => setImportTicketText(e.target.value)}
+                        placeholder="Paste offline LM1:... ticket from nearby customer/peer"
+                        aria-label="Import offline ticket"
+                      />
+                    </div>
+                    <Button type="submit" variant="secondary" size="small">
+                      Import Offline Ticket
+                    </Button>
+                  </form>
                   {!riderOnline ? (
                     <Callout variant="warning" title="You are Offline" description="Switch Duty to Online to receive ride and delivery requests." />
                   ) : !records.length ? (
@@ -1164,12 +1248,96 @@ export default function App() {
                         + Add &amp; Approve Restaurant
                       </Button>
                     </form>
+
+                    <Separator style={{ margin: '18px 0' }} />
+
+                    <CardHeader
+                      title="Zero-Cost Cloud Sync (BYO-Firebase Spark)"
+                      subtitle="Connect your own free-tier Firebase Project ID to sync orders & rides across phones at $0 server cost."
+                    />
+                    <div className="lm-field">
+                      <Label htmlFor="fbProj">Firebase Project ID</Label>
+                      <Input
+                        id="fbProj"
+                        value={cloudCfg.projectId}
+                        onChange={(e) => setCloudCfg({ ...cloudCfg, projectId: e.target.value })}
+                        placeholder="e.g. localmove-free-123"
+                      />
+                    </div>
+                    <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                      <Button
+                        type="button"
+                        variant="primary"
+                        size="small"
+                        onClick={async () => {
+                          const next = { ...cloudCfg, enabled: Boolean(cloudCfg.projectId.trim()) };
+                          saveCloudConfig(next);
+                          setCloudCfg(next);
+                          setCloudStatus(next.enabled ? 'Cloud sync enabled! Pulling records...' : 'Cloud sync disabled (local-only).');
+                          await refreshRecords();
+                        }}
+                      >
+                        Save &amp; Sync Now
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        size="small"
+                        onClick={() => {
+                          const next = { projectId: '', enabled: false };
+                          saveCloudConfig(next);
+                          setCloudCfg(next);
+                          setCloudStatus('Switched to local-only IndexedDB mode.');
+                        }}
+                      >
+                        Use Local Only
+                      </Button>
+                    </div>
+                    {cloudStatus && (
+                      <div style={{ marginTop: 8, fontSize: '0.82rem', color: 'var(--openui-text-neutral-secondary)' }}>
+                        {cloudStatus}
+                      </div>
+                    )}
                   </Card>
                 </div>
               )}
             </>
           )}
         </main>
+
+        {ticketModalRecord && (
+          <div className="lm-modal-backdrop" role="dialog" aria-modal="true">
+            <Card className="lm-modal-card" variant="card" width="full">
+              <CardHeader
+                title={`Offline Mesh Ticket · #${ticketModalRecord.id}`}
+                subtitle="Scan or copy this ticket onto a nearby Driver or Vendor phone when offline."
+                actions={
+                  <Button variant="secondary" size="small" onClick={() => setTicketModalRecord(null)}>
+                    Close
+                  </Button>
+                }
+              />
+              <div style={{ textAlign: 'center' }}>
+                <div className="lm-qr-box">
+                  <canvas ref={ticketCanvasRef} width={220} height={220} />
+                </div>
+              </div>
+              <div className="lm-mono-box">{ticketPayload}</div>
+              <Button
+                variant="primary"
+                style={{ width: '100%' }}
+                onClick={async () => {
+                  if (navigator.clipboard) {
+                    await navigator.clipboard.writeText(ticketPayload);
+                  }
+                  setTicketModalRecord(null);
+                }}
+              >
+                Copy Offline Ticket &amp; Close
+              </Button>
+            </Card>
+          </div>
+        )}
 
         {upiModalRecord && (
           <div className="lm-modal-backdrop" role="dialog" aria-modal="true">
