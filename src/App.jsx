@@ -281,6 +281,7 @@ export default function App() {
     const vendor = cart[0];
     const itemLabel = cartCount === 1 ? '1 item' : `${cartCount} items`;
     const payLabel = PAYMENT_METHODS.find((p) => p.id === paymentMethod)?.label || paymentMethod;
+    const attemptId = paymentMethod === 'cash' ? '' : 'ATT-' + Math.random().toString(36).slice(2, 6).toUpperCase();
     const record = {
       id: 'ORD-' + Math.random().toString(36).slice(2, 7).toUpperCase(),
       kind: 'food',
@@ -294,6 +295,9 @@ export default function App() {
       upiId: vendor.upiId,
       whatsapp: vendor.whatsapp,
       paymentMethod,
+      paymentState: paymentMethod === 'cash' ? 'cash_selected' : 'upi_pending',
+      paymentAttemptId: attemptId,
+      doubleChargeFlag: false,
       paid: false,
       status: 'pending',
       syncState: netMode === 'online' ? 'synced' : 'queued',
@@ -390,11 +394,68 @@ export default function App() {
     } catch {}
   };
 
+  const switchUpiToCash = async (record) => {
+    const updated = {
+      ...record,
+      paymentMethod: 'cash',
+      paymentState: 'paid_cash',
+      paid: true,
+      invalidatedAttemptId: record.paymentAttemptId || '',
+      paymentAttemptId: ''
+    };
+    await saveRecord(updated);
+    if (netMode === 'online') await pushRecordToCloud(updated);
+    setUpiModalRecord(null);
+    await refreshRecords();
+    setCustomerTab('activity');
+  };
+
+  const simulateDelayedUpiCallback = async (record) => {
+    // State verifier: if already paid by cash or cancelled, flag as double-charge / refund_needed!
+    const alreadySettledOrCancelled =
+      record.paymentState === 'paid_cash' ||
+      record.paymentState === 'cash_selected' ||
+      record.status === 'cancelled';
+
+    const updated = alreadySettledOrCancelled
+      ? {
+          ...record,
+          paymentState: 'refund_needed',
+          doubleChargeFlag: true
+        }
+      : {
+          ...record,
+          paymentState: 'paid_upi',
+          paid: true
+        };
+    await saveRecord(updated);
+    if (netMode === 'online') await pushRecordToCloud(updated);
+    await refreshRecords();
+  };
+
+  const resolveDoubleCharge = async (record) => {
+    const updated = {
+      ...record,
+      paymentState: 'paid_cash',
+      doubleChargeFlag: false
+    };
+    await saveRecord(updated);
+    if (netMode === 'online') await pushRecordToCloud(updated);
+    await refreshRecords();
+  };
+
   const markPaid = async () => {
     if (!upiModalRecord) return;
     if (upiModalRecord.id !== 'DRIVER-DIRECT') {
-      await saveRecord({ ...upiModalRecord, paid: true });
-      await refreshRecords();
+      const latest = records.find((r) => r.id === upiModalRecord.id) || upiModalRecord;
+      if (latest.paymentState === 'paid_cash' || latest.status === 'cancelled') {
+        await simulateDelayedUpiCallback(latest);
+      } else {
+        const updated = { ...latest, paid: true, paymentState: 'paid_upi' };
+        await saveRecord(updated);
+        if (netMode === 'online') await pushRecordToCloud(updated);
+        await refreshRecords();
+      }
     }
     setUpiModalRecord(null);
     setCustomerTab('activity');
@@ -1011,16 +1072,50 @@ export default function App() {
                                     <TagBlock>
                                       <Tag variant={r.status === 'delivered' || r.status === 'completed' ? 'success' : 'info'} text={`Status: ${r.status}`} />
                                       <Tag variant={r.syncState === 'synced' ? 'success' : 'warning'} text={r.syncState} />
+                                      <Tag
+                                        variant={
+                                          r.doubleChargeFlag || r.paymentState === 'refund_needed'
+                                            ? 'danger'
+                                            : r.paymentState === 'paid_upi' || r.paymentState === 'paid_cash'
+                                            ? 'success'
+                                            : 'warning'
+                                        }
+                                        text={`Pay: ${r.paymentState || 'unpaid'}`}
+                                      />
                                     </TagBlock>
                                   </div>
+                                  {r.doubleChargeFlag && (
+                                    <div style={{ marginTop: 8 }}>
+                                      <Callout
+                                        variant="danger"
+                                        title="Delayed UPI Detected After Cash Settlement"
+                                        description="This order was already settled in Cash. Auto-flagged for ₹ refund so you are not double-charged."
+                                      />
+                                    </div>
+                                  )}
                                 </div>
                                 <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                                   <Button variant="secondary" size="small" onClick={() => setTicketModalRecord(r)}>
                                     Offline Ticket QR
                                   </Button>
+                                  {r.doubleChargeFlag && (
+                                    <Button variant="primary" size="small" onClick={() => resolveDoubleCharge(r)}>
+                                      Mark Refund Issued
+                                    </Button>
+                                  )}
                                   {!r.paid && r.paymentMethod !== 'cash' && (
-                                    <Button variant="primary" size="small" onClick={() => setUpiModalRecord(r)}>
-                                      Pay ₹{r.amount} UPI
+                                    <>
+                                      <Button variant="primary" size="small" onClick={() => setUpiModalRecord(r)}>
+                                        Pay ₹{r.amount} UPI
+                                      </Button>
+                                      <Button variant="secondary" size="small" onClick={() => switchUpiToCash(r)}>
+                                        Switch to Cash
+                                      </Button>
+                                    </>
+                                  )}
+                                  {r.paymentState === 'paid_cash' && !r.doubleChargeFlag && (
+                                    <Button variant="tertiary" size="small" onClick={() => simulateDelayedUpiCallback(r)}>
+                                      Test Delayed UPI
                                     </Button>
                                   )}
                                 </div>
@@ -1411,9 +1506,26 @@ export default function App() {
                 </Button>
               </div>
 
+              <div style={{ marginBottom: 10 }}>
+                <Callout
+                  variant="warning"
+                  title="Slow Network? Avoid Double Charging"
+                  description="If your UPI app is stuck pending, tap 'Cancel UPI & Switch to Cash' below before paying cash so the app locks out delayed UPI."
+                />
+              </div>
+
               <Button variant="primary" style={{ width: '100%', marginTop: 10 }} onClick={markPaid}>
-                Confirm Payment Sent
+                Confirm UPI Payment Sent
               </Button>
+              {upiModalRecord.id !== 'DRIVER-DIRECT' && (
+                <Button
+                  variant="secondary"
+                  style={{ width: '100%', marginTop: 8 }}
+                  onClick={() => switchUpiToCash(upiModalRecord)}
+                >
+                  Cancel UPI &amp; Switch to Cash
+                </Button>
+              )}
             </Card>
           </div>
         )}
