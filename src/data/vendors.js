@@ -2,6 +2,7 @@ export const INITIAL_VENDORS = [
   {
     id: 'v1',
     name: 'Udupi Darshini Express',
+    ownerEmail: 'udupi@localmove.in',
     category: 'South Indian',
     eta: '18–25 min',
     rating: '4.8',
@@ -17,6 +18,7 @@ export const INITIAL_VENDORS = [
   {
     id: 'v2',
     name: 'DilliTandoor Kitchen',
+    ownerEmail: 'dilli@localmove.in',
     category: 'North Indian',
     eta: '25–35 min',
     rating: '4.6',
@@ -32,6 +34,7 @@ export const INITIAL_VENDORS = [
   {
     id: 'v3',
     name: 'Chai & Chaat Corner',
+    ownerEmail: 'chai@localmove.in',
     category: 'Street Food',
     eta: '12–18 min',
     rating: '4.9',
@@ -54,7 +57,6 @@ export const VEHICLES = [
 
 export const DEMO_USERS = [
   { id: 'u-cust', email: 'customer@localmove.in', name: 'Aarav (Customer)', role: 'customer' },
-  { id: 'u-v1', email: 'udupi@localmove.in', name: 'Udupi Darshini Owner', role: 'vendor', vendorId: 'v1' },
   { id: 'u-rider', email: 'rider@localmove.in', name: 'Ravi Kumar (Rider)', role: 'driver' },
   { id: 'u-admin', email: 'admin@localmove.in', name: 'City Operator (Admin)', role: 'admin' }
 ];

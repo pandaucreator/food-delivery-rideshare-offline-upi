@@ -87,6 +87,7 @@ export default function App() {
 
   // Admin add-vendor state
   const [newVendorName, setNewVendorName] = useState('');
+  const [newVendorEmail, setNewVendorEmail] = useState('');
   const [newVendorUpi, setNewVendorUpi] = useState('');
   const [newVendorWa, setNewVendorWa] = useState('');
 
@@ -151,11 +152,23 @@ export default function App() {
     }
   };
 
+  const allDemoUsers = useMemo(() => {
+    const vendorAccounts = vendors.map((v) => ({
+      id: 'u-' + v.id,
+      email: v.ownerEmail || `${v.id}@localmove.in`,
+      name: `${v.name} (Owner)`,
+      role: 'vendor',
+      vendorId: v.id
+    }));
+    return [...DEMO_USERS, ...vendorAccounts];
+  }, [vendors]);
+
   const handleLogin = (e) => {
     e.preventDefault();
-    const match = DEMO_USERS.find((u) => u.email.toLowerCase() === loginEmail.trim().toLowerCase());
+    const email = loginEmail.trim().toLowerCase();
+    const match = allDemoUsers.find((u) => u.email.toLowerCase() === email);
     if (!match) {
-      setLoginError('Account not found. Use a demo account below or continue as a Guest via WhatsApp (no login required).');
+      setLoginError('Account not found. Use any demo account below or continue as a Guest via WhatsApp (no login required).');
       return;
     }
     setLoginError('');
@@ -415,11 +428,13 @@ export default function App() {
   const handleAddVendor = (e) => {
     e.preventDefault();
     if (!newVendorName.trim() || !newVendorUpi.trim()) return;
+    const slug = newVendorName.trim().toLowerCase().replace(/[^a-z0-9]+/g, '');
     const next = [
       ...vendors,
       {
         id: 'v-' + Math.random().toString(36).slice(2, 6),
         name: newVendorName.trim(),
+        ownerEmail: newVendorEmail.trim() || `${slug || 'kitchen'}@localmove.in`,
         category: 'South Indian',
         eta: '20–30 min',
         rating: '5.0',
@@ -433,6 +448,7 @@ export default function App() {
     ];
     persistVendors(next);
     setNewVendorName('');
+    setNewVendorEmail('');
     setNewVendorUpi('');
     setNewVendorWa('');
   };
@@ -674,7 +690,7 @@ export default function App() {
                   Quick Demo Sign-In (1-Click by Role):
                 </div>
                 <div className="lm-demo-grid">
-                  {DEMO_USERS.map((u) => (
+                  {allDemoUsers.map((u) => (
                     <Button
                       key={u.id}
                       variant="secondary"
@@ -1129,12 +1145,12 @@ export default function App() {
                       title={`${activeVendor.name} — Orders`}
                       subtitle={`Direct UPI: ${activeVendor.upiId} · WhatsApp: +${activeVendor.whatsapp}`}
                     />
-                    {!records.some((r) => r.kind === 'food' && (!r.vendorId || r.vendorId === activeVendor.id)) ? (
-                      <p style={{ color: 'var(--openui-text-neutral-secondary)' }}>No incoming food orders yet.</p>
+                    {!records.some((r) => r.kind === 'food' && r.vendorId === activeVendor.id) ? (
+                      <p style={{ color: 'var(--openui-text-neutral-secondary)' }}>No incoming food orders for {activeVendor.name} yet.</p>
                     ) : (
                       <div className="lm-activity-stack">
                         {records
-                          .filter((r) => r.kind === 'food' && (!r.vendorId || r.vendorId === activeVendor.id))
+                          .filter((r) => r.kind === 'food' && r.vendorId === activeVendor.id)
                           .map((r) => (
                             <Card key={r.id} variant="sunk" width="full">
                               <div className="lm-order-row">
@@ -1206,7 +1222,7 @@ export default function App() {
                             <div>
                               <strong>{v.name}</strong>
                               <div style={{ fontSize: '0.82rem', color: 'var(--openui-text-neutral-secondary)' }}>
-                                UPI: {v.upiId} · WhatsApp: +{v.whatsapp}
+                                Login: {v.ownerEmail || `${v.id}@localmove.in`} · UPI: {v.upiId} · WhatsApp: +{v.whatsapp}
                               </div>
                               <div style={{ marginTop: 6 }}>
                                 <Tag variant={v.approved ? 'success' : 'warning'} text={v.approved ? 'Approved' : 'Suspended'} />
@@ -1230,11 +1246,15 @@ export default function App() {
                   </Card>
 
                   <Card variant="card" width="full">
-                    <CardHeader title="Onboard New Restaurant" subtitle="Adds a kitchen to the live directory" />
+                    <CardHeader title="Onboard New Restaurant" subtitle="Adds a kitchen and creates its independent login account" />
                     <form onSubmit={handleAddVendor}>
                       <div className="lm-field">
                         <Label htmlFor="vName">Restaurant Name</Label>
                         <Input id="vName" value={newVendorName} onChange={(e) => setNewVendorName(e.target.value)} placeholder="e.g. Coastal Spice" />
+                      </div>
+                      <div className="lm-field">
+                        <Label htmlFor="vEmail">Owner Login Email</Label>
+                        <Input id="vEmail" type="email" value={newVendorEmail} onChange={(e) => setNewVendorEmail(e.target.value)} placeholder="e.g. coastal@localmove.in" />
                       </div>
                       <div className="lm-field">
                         <Label htmlFor="vUpi">Direct UPI ID</Label>
